@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+sqlite-utils
+pandas
+numpy
+requests
+pydantic
+pydantic-settings
+faker
+openai
+python-dotenv
