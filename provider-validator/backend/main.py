@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import csv
 import io
 import uuid
+import sqlite3
 from typing import List
 
 from database import init_db, get_db_connection
@@ -59,31 +60,40 @@ async def upload_providers(file: UploadFile = File(...)):
     
     batch_id = str(uuid.uuid4())
     count = 0
+    skipped_count = 0
     
     for row in reader:
-        # Basic mapping to DB schema
-        cursor.execute('''
-            INSERT INTO providers_raw (provider_id, full_name, specialty, address, phone, npi, state, license_number, upload_batch_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            row.get('provider_id'),
-            row.get('full_name'),
-            row.get('specialty'),
-            row.get('address'),
-            row.get('phone'),
-            row.get('npi'),
-            row.get('state'),
-            row.get('license_number'),
-            batch_id
-        ))
-        count += 1
+        try:
+            # Basic mapping to DB schema
+            cursor.execute('''
+                INSERT INTO providers_raw (provider_id, full_name, specialty, address, phone, npi, state, license_number, upload_batch_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                row.get('provider_id'),
+                row.get('full_name'),
+                row.get('specialty'),
+                row.get('address'),
+                row.get('phone'),
+                row.get('npi'),
+                row.get('state'),
+                row.get('license_number'),
+                batch_id
+            ))
+            count += 1
+        except sqlite3.IntegrityError:
+            print(f"DEBUG: Skipping duplicate provider_id {row.get('provider_id')}")
+            skipped_count += 1
+        except Exception as e:
+            # Catch other potential DB errors
+            print(f"DEBUG: DB Error: {e}")
+            raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     
     conn.commit()
     conn.close()
     
-    directory_mgr.log_audit("UPLOAD", f"Uploaded batch {batch_id} with {count} records.")
+    directory_mgr.log_audit("UPLOAD", f"Uploaded batch {batch_id} with {count} records. Skipped {skipped_count} duplicates.")
     
-    return {"batch_id": batch_id, "record_count": count}
+    return {"batch_id": batch_id, "record_count": count, "skipped_count": skipped_count}
 
 @app.post("/validate/{batch_id}")
 async def trigger_validation(batch_id: str, background_tasks: BackgroundTasks):

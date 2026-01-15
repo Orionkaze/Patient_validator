@@ -63,7 +63,8 @@ export default function ProvidersPage() {
         setTimeout(() => {
           loadProviders();
           setUploading(false);
-          setShowToast({ message: "Batch processed successfully!", type: "success" });
+          const skipped = res.skipped_count ? ` (${res.skipped_count} skipped)` : "";
+          setShowToast({ message: `Batch processed successfully!${skipped}`, type: "success" });
         }, 3000); 
       } catch (err) {
         console.error(err);
